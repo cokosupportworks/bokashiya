@@ -104,6 +104,13 @@
             max-height: 100dvh;
             object-fit: contain;
         }
+
+        /* iOS長押し保存用プレビュー画像 */
+        #savePreviewImg {
+            -webkit-touch-callout: default;
+            -webkit-user-select: auto;
+            user-select: auto;
+        }
     </style>
 </head>
 
@@ -303,6 +310,46 @@
                 <span id="strokeCountInfo">履歴: 0</span>
             </div>
         </main>
+    </div>
+
+    <!-- iOS/モバイル向け保存プレビューモーダル -->
+    <div id="saveModal"
+        class="fixed inset-0 bg-black/85 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div
+            class="bg-zinc-900 border border-zinc-700 rounded-2xl max-w-md w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl">
+            <div class="flex items-center justify-between px-4 py-3 border-b border-zinc-800">
+                <h2 class="text-sm font-bold text-white flex items-center gap-2">
+                    <i data-lucide="image-down" class="w-4 h-4 text-indigo-400"></i>
+                    <span>画像を保存</span>
+                </h2>
+                <button id="closeSaveModalBtn"
+                    class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition"
+                    aria-label="閉じる">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <div class="p-4 flex flex-col items-center gap-3 overflow-y-auto">
+                <p
+                    class="text-xs text-indigo-200 bg-indigo-500/15 border border-indigo-500/30 rounded-xl px-3 py-2 text-center leading-relaxed w-full">
+                    下の画像を<strong>長押し</strong>して「<strong>写真に保存</strong>」を選択してください
+                </p>
+                <div class="checkerboard rounded-xl overflow-hidden border border-zinc-700 max-h-[52dvh] flex items-center justify-center">
+                    <img id="savePreviewImg" alt="加工済み画像" class="max-w-full max-h-[52dvh] object-contain block">
+                </div>
+                <div class="flex gap-2 w-full pt-1">
+                    <button id="modalShareBtn"
+                        class="hidden flex-1 bg-indigo-600 hover:bg-indigo-500 text-white py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold items-center justify-center gap-1.5 transition">
+                        <i data-lucide="share" class="w-4 h-4"></i>
+                        <span>共有して保存</span>
+                    </button>
+                    <button id="modalDownloadBtn"
+                        class="flex-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 border border-zinc-700 transition">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>ファイルに保存</span>
+                    </button>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- トースト通知 -->
@@ -1036,21 +1083,126 @@
             }
         });
 
-        // 画像の保存（ダウンロード）
-        downloadBtn.addEventListener('click', () => {
-            state.isComparing = false;
-            render();
+        // 画像の保存（PCはダウンロード、iPhone/スマホは共有シートまたは長押し保存モーダル）
+        const saveModal = document.getElementById('saveModal');
+        const savePreviewImg = document.getElementById('savePreviewImg');
+        const closeSaveModalBtn = document.getElementById('closeSaveModalBtn');
+        const modalShareBtn = document.getElementById('modalShareBtn');
+        const modalDownloadBtn = document.getElementById('modalDownloadBtn');
 
-            const dataUrl = mainCanvas.toDataURL('image/png');
+        let currentSaveBlob = null;
+        let currentSaveFileName = 'image_BL.png';
+        let currentSaveObjectUrl = null;
+
+        function isMobileDevice() {
+            const ua = navigator.userAgent || '';
+            const isIOS = /iP(hone|ad|od)/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            return isIOS || /Android/i.test(ua);
+        }
+
+        function triggerBlobDownload(blob, fileName) {
+            const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
-            const baseName = state.originalFileName || 'image';
-            link.download = `${baseName}_BL.png`;
-            link.href = dataUrl;
+            link.download = fileName;
+            link.href = url;
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+        }
 
-            showToast(`「${baseName}_BL.png」を保存しました`);
+        function openSaveModal(blob, fileName, canShareFile) {
+            if (currentSaveObjectUrl) {
+                URL.revokeObjectURL(currentSaveObjectUrl);
+            }
+            currentSaveBlob = blob;
+            currentSaveFileName = fileName;
+            currentSaveObjectUrl = URL.createObjectURL(blob);
+            savePreviewImg.src = currentSaveObjectUrl;
+
+            if (canShareFile) {
+                modalShareBtn.classList.remove('hidden');
+                modalShareBtn.classList.add('flex');
+            } else {
+                modalShareBtn.classList.add('hidden');
+                modalShareBtn.classList.remove('flex');
+            }
+
+            saveModal.classList.remove('hidden');
+            saveModal.classList.add('flex');
+        }
+
+        function closeSaveModal() {
+            saveModal.classList.add('hidden');
+            saveModal.classList.remove('flex');
+            savePreviewImg.removeAttribute('src');
+            if (currentSaveObjectUrl) {
+                URL.revokeObjectURL(currentSaveObjectUrl);
+                currentSaveObjectUrl = null;
+            }
+            currentSaveBlob = null;
+        }
+
+        closeSaveModalBtn.addEventListener('click', closeSaveModal);
+        saveModal.addEventListener('click', (e) => {
+            if (e.target === saveModal) closeSaveModal();
+        });
+
+        modalShareBtn.addEventListener('click', async () => {
+            if (!currentSaveBlob) return;
+            const file = new File([currentSaveBlob], currentSaveFileName, { type: 'image/png' });
+            try {
+                await navigator.share({ files: [file], title: currentSaveFileName });
+                closeSaveModal();
+            } catch (err) {
+                if (err && err.name !== 'AbortError') {
+                    showToast('画像を長押しして「写真に保存」してください');
+                }
+            }
+        });
+
+        modalDownloadBtn.addEventListener('click', () => {
+            if (!currentSaveBlob) return;
+            triggerBlobDownload(currentSaveBlob, currentSaveFileName);
+            showToast(`「${currentSaveFileName}」をダウンロードしました`);
+        });
+
+        downloadBtn.addEventListener('click', async () => {
+            state.isComparing = false;
+            render();
+
+            const baseName = state.originalFileName || 'image';
+            const fileName = `${baseName}_BL.png`;
+
+            const blob = await new Promise((resolve) => mainCanvas.toBlob(resolve, 'image/png'));
+            if (!blob) {
+                showToast('画像の生成に失敗しました');
+                return;
+            }
+
+            if (isMobileDevice()) {
+                const file = new File([blob], fileName, { type: 'image/png' });
+                const canShareFile = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] }));
+
+                if (canShareFile) {
+                    try {
+                        await navigator.share({ files: [file], title: fileName });
+                        return;
+                    } catch (err) {
+                        // ユーザーが共有シートをキャンセルした場合は何もしない
+                        if (err && err.name === 'AbortError') {
+                            return;
+                        }
+                        // それ以外のエラー時は長押し保存モーダルにフォールバック
+                    }
+                }
+
+                openSaveModal(blob, fileName, canShareFile);
+                return;
+            }
+
+            triggerBlobDownload(blob, fileName);
+            showToast(`「${fileName}」を保存しました`);
         });
 
         // トースト通知表示
