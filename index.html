@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ぼかしや</title>
+    <meta name="application-name" content="ぼかしや">
+    <meta name="apple-mobile-web-app-title" content="ぼかしや">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#09090b">
+    <!-- ファビコン・アプリアイコン・PWAマニフェスト -->
+    <link rel="icon" href="favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+    <link rel="manifest" href="manifest.json">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap');
+
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            overscroll-behavior: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* 透過・キャンバス背景用のチェッカーボードパターン */
+        .checkerboard {
+            background-color: #18181b;
+            background-image:
+                linear-gradient(45deg, #27272a 25%, transparent 25%),
+                linear-gradient(-45deg, #27272a 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #27272a 75%),
+                linear-gradient(-45deg, transparent 75%, #27272a 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
+
+        /* キャンバス操作中のスクロール防止 */
+        #mainCanvas {
+            touch-action: none;
+        }
+
+        /* カスタムレンジスライダー */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        input[type="range"]::-webkit-slider-runnable-track {
+            background: #3f3f46;
+            height: 6px;
+            border-radius: 9999px;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            margin-top: -5px;
+            background-color: #6366f1;
+            height: 16px;
+            width: 16px;
+            border-radius: 9999px;
+            border: 2px solid #ffffff;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+            transition: transform 0.1s ease;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+            background-color: #818cf8;
+        }
+
+        /* 起動時タイトル画面（スプラッシュスクリーン） */
+        #splashScreen {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            background-color: #09090b;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.6s ease-out;
+        }
+
+        #splashScreen.splash-fade-out {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        #splashScreen img {
+            width: 100%;
+            height: 100%;
+            max-width: 100vw;
+            max-height: 100dvh;
+            object-fit: contain;
+        }
+    </style>
+</head>
+
+<body class="bg-zinc-950 text-zinc-100 h-screen w-screen overflow-hidden flex flex-col">
+
+    <!-- 起動時タイトル画面（4秒間表示） -->
+    <div id="splashScreen" aria-label="ぼかしや">
+        <img src="title.jpg" alt="ぼかしや - モザイク&ぼかしアプリ">
+    </div>
+
+    <!-- ヘッダーバー -->
+    <header
+        class="h-14 bg-zinc-900/90 backdrop-blur border-b border-zinc-800 px-4 flex items-center justify-between shrink-0 z-20">
+        <div class="flex items-center gap-2.5">
+            <div
+                class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center shadow-inner shadow-indigo-400/30">
+                <i data-lucide="shield-check" class="w-5 h-5 text-white"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-sm sm:text-base tracking-tight flex items-center gap-2">
+                    ぼかしや
+                    <span
+                        class="text-[10px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full hidden sm:inline-block">
+                        完全ブラウザ内処理・サーバー送信なし
+                    </span>
+                </h1>
+            </div>
+        </div>
+
+        <!-- アクションボタン群 -->
+        <div class="flex items-center gap-1.5 sm:gap-2">
+            <!-- ファイル選択 -->
+            <label
+                class="cursor-pointer bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium flex items-center gap-1.5 transition border border-zinc-700">
+                <i data-lucide="image-plus" class="w-4 h-4 text-indigo-400"></i>
+                <span class="hidden sm:inline">画像を開く</span>
+                <input type="file" id="fileInput" accept="image/*" class="hidden">
+            </label>
+
+            <!-- サンプル画像ボタン -->
+            <button id="sampleBtn"
+                class="bg-zinc-800 hover:bg-zinc-700 text-zinc-300 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium flex items-center gap-1.5 transition border border-zinc-700"
+                title="サンプル画像を読み込む">
+                <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+                <span class="hidden md:inline">サンプル</span>
+            </button>
+
+            <div class="h-5 w-px bg-zinc-800 mx-0.5"></div>
+
+            <!-- Undo / Redo -->
+            <button id="undoBtn" disabled
+                class="p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-35 disabled:pointer-events-none transition border border-zinc-700"
+                title="元に戻す (Ctrl+Z)">
+                <i data-lucide="undo-2" class="w-4 h-4"></i>
+            </button>
+            <button id="redoBtn" disabled
+                class="p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-35 disabled:pointer-events-none transition border border-zinc-700"
+                title="やり直す (Ctrl+Y)">
+                <i data-lucide="redo-2" class="w-4 h-4"></i>
+            </button>
+
+            <!-- リセット -->
+            <button id="clearBtn" disabled
+                class="p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg bg-zinc-800 hover:bg-rose-950/60 hover:text-rose-300 hover:border-rose-800/50 disabled:opacity-35 disabled:pointer-events-none transition border border-zinc-700"
+                title="すべてクリア">
+                <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+            </button>
+
+            <div class="h-5 w-px bg-zinc-800 mx-0.5"></div>
+
+            <!-- 保存ボタン -->
+            <button id="downloadBtn"
+                class="bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 shadow-lg shadow-indigo-600/20 transition">
+                <i data-lucide="download" class="w-4 h-4"></i>
+                <span>保存</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ領域 -->
+    <div class="flex-1 flex flex-col lg:flex-row overflow-hidden relative">
+
+        <!-- 左/下部 ツールパネル -->
+        <aside
+            class="w-full lg:w-72 bg-zinc-900 border-t lg:border-t-0 lg:border-r border-zinc-800 p-3 sm:p-4 flex flex-col gap-4 shrink-0 z-10 order-2 lg:order-1 overflow-y-auto max-h-[42vh] lg:max-h-full">
+
+            <!-- 1. ツール選択 -->
+            <div>
+                <label class="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2 block">1. 選択ツール</label>
+                <div class="grid grid-cols-4 gap-1.5 bg-zinc-950 p-1 rounded-xl border border-zinc-800">
+                    <button data-tool="brush"
+                        class="tool-btn active flex flex-col items-center justify-center py-2 px-1 rounded-lg text-xs font-medium transition bg-indigo-600 text-white">
+                        <i data-lucide="paintbrush" class="w-4 h-4 mb-1"></i>
+                        <span>ブラシ</span>
+                    </button>
+                    <button data-tool="rect"
+                        class="tool-btn flex flex-col items-center justify-center py-2 px-1 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 transition">
+                        <i data-lucide="square-dashed" class="w-4 h-4 mb-1"></i>
+                        <span>四角形</span>
+                    </button>
+                    <button data-tool="circle"
+                        class="tool-btn flex flex-col items-center justify-center py-2 px-1 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 transition">
+                        <i data-lucide="circle-dashed" class="w-4 h-4 mb-1"></i>
+                        <span>円形</span>
+                    </button>
+                    <button data-tool="eraser"
+                        class="tool-btn flex flex-col items-center justify-center py-2 px-1 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 transition">
+                        <i data-lucide="eraser" class="w-4 h-4 mb-1"></i>
+                        <span>消しゴム</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. 加工モード選択 (ブラー / モザイク) -->
+            <div id="effectSection">
+                <label class="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2 block">2. ぼかしの種類</label>
+                <div class="grid grid-cols-2 gap-2">
+                    <button data-effect="blur"
+                        class="effect-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium border border-indigo-500 bg-indigo-500/15 text-indigo-300 transition">
+                        <i data-lucide="droplet" class="w-4 h-4"></i>
+                        <span>ガウスぼかし</span>
+                    </button>
+                    <button data-effect="mosaic"
+                        class="effect-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200 transition">
+                        <i data-lucide="grid" class="w-4 h-4"></i>
+                        <span>モザイク</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 3. パラメータ調整スライダー -->
+            <div class="space-y-3 bg-zinc-950/60 p-3 rounded-xl border border-zinc-800/80">
+                <!-- ぼかし強度 -->
+                <div id="strengthControl">
+                    <div class="flex justify-between text-xs mb-1.5">
+                        <span class="text-zinc-300 font-medium">ぼかし・モザイク強度</span>
+                        <span id="strengthVal" class="text-indigo-400 font-mono font-semibold">20px</span>
+                    </div>
+                    <input type="range" id="strengthSlider" min="4" max="60" value="20" class="w-full">
+                </div>
+
+                <!-- ブラシ太さ -->
+                <div id="brushSizeControl">
+                    <div class="flex justify-between text-xs mb-1.5">
+                        <span class="text-zinc-300 font-medium">ブラシ / 消しゴムのサイズ</span>
+                        <span id="brushSizeVal" class="text-indigo-400 font-mono font-semibold">45px</span>
+                    </div>
+                    <input type="range" id="brushSizeSlider" min="10" max="160" value="45" class="w-full">
+                </div>
+            </div>
+
+            <!-- 4. 便利機能・比較 -->
+            <div class="mt-auto pt-2 border-t border-zinc-800 flex flex-col gap-2">
+                <button id="compareBtn"
+                    class="w-full py-2 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:bg-zinc-600 text-xs sm:text-sm font-medium text-zinc-200 flex items-center justify-center gap-2 border border-zinc-700 transition select-none">
+                    <i data-lucide="eye" class="w-4 h-4 text-indigo-400"></i>
+                    <span>長押しで元画像と比較</span>
+                </button>
+
+                <div
+                    class="text-[11px] text-zinc-500 leading-relaxed hidden lg:block bg-zinc-950/50 p-2.5 rounded-lg border border-zinc-800/60">
+                    <p class="font-medium text-zinc-400 mb-1 flex items-center gap-1">
+                        <i data-lucide="info" class="w-3.5 h-3.5 text-indigo-400"></i> 実装のポイント
+                    </p>
+                    オフスクリーンでぼかし/モザイクレイヤーを事前生成し、なぞった軌跡のみをクリッピング合成することで高解像度でも滑らかに動作します。
+                </div>
+            </div>
+        </aside>
+
+        <!-- 中央 キャンバス作業領域 -->
+        <main id="workspace"
+            class="flex-1 checkerboard relative flex items-center justify-center overflow-hidden p-3 sm:p-6 order-1 lg:order-2">
+
+            <!-- ドラッグ＆ドロップ案内オーバーレイ -->
+            <div id="dropOverlay"
+                class="pointer-events-none absolute inset-4 border-2 border-dashed border-indigo-500 bg-indigo-950/70 backdrop-blur-sm rounded-2xl flex flex-col items-center justify-center z-30 opacity-0 transition-opacity duration-200">
+                <i data-lucide="upload-cloud" class="w-12 h-12 text-indigo-400 mb-2 animate-bounce"></i>
+                <p class="text-base font-semibold text-white">ここに画像をドロップして読み込む</p>
+            </div>
+
+            <!-- キャンバスラッパー -->
+            <div id="canvasContainer"
+                class="relative shadow-2xl shadow-black/80 rounded-lg overflow-hidden border border-zinc-700/60 flex items-center justify-center">
+                <canvas id="mainCanvas" class="block cursor-crosshair"></canvas>
+
+                <!-- ブラシカーソルプレビュー（PCマウス用） -->
+                <div id="brushCursor"
+                    class="pointer-events-none fixed rounded-full border border-white/90 bg-indigo-500/15 shadow-[0_0_0_1px_rgba(0,0,0,0.6)] hidden z-40 transform -translate-x-1/2 -translate-y-1/2">
+                </div>
+            </div>
+
+            <!-- 画像情報・ステータスバッジ -->
+            <div
+                class="absolute bottom-3 right-3 bg-zinc-900/85 backdrop-blur border border-zinc-800 px-3 py-1 rounded-full text-[11px] text-zinc-400 flex items-center gap-2 pointer-events-none">
+                <span id="resolutionInfo">800 × 540 px</span>
+                <span>•</span>
+                <span id="strokeCountInfo">履歴: 0</span>
+            </div>
+        </main>
+    </div>
+
+    <!-- トースト通知 -->
+    <div id="toast"
+        class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-zinc-900 text-white border border-zinc-700 px-4 py-2 rounded-full shadow-xl text-xs sm:text-sm font-medium flex items-center gap-2 opacity-0 pointer-events-none transition-all duration-300 z-50">
+        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+        <span id="toastMsg">保存しました</span>
+    </div>
+
+    <script>
+        // Lucideアイコンの初期化
+        lucide.createIcons();
+
+        /**
+         * アプリケーションの状態管理
+         */
+        const state = {
+            tool: 'brush',        // 'brush' | 'rect' | 'circle' | 'eraser'
+            effect: 'blur',       // 'blur' | 'mosaic'
+            strength: 20,         // ぼかし・モザイク強度 (4 ~ 60)
+            brushSize: 45,        // ブラシ径 (10 ~ 160)
+            isDrawing: false,
+            isComparing: false,   // 元画像との比較中フラグ
+            history: [],          // 確定済みストローク配列
+            redoStack: [],        // やり直し用スタック
+            currentAction: null,  // 現在ドラッグ中のストローク
+            imgWidth: 900,
+            imgHeight: 600,
+            originalFileName: 'sample' // 元のファイル名（拡張子なし）
+        };
+
+        // DOM要素の参照
+        const mainCanvas = document.getElementById('mainCanvas');
+        const mainCtx = mainCanvas.getContext('2d');
+        const workspace = document.getElementById('workspace');
+        const brushCursor = document.getElementById('brushCursor');
+        const fileInput = document.getElementById('fileInput');
+        const sampleBtn = document.getElementById('sampleBtn');
+        const undoBtn = document.getElementById('undoBtn');
+        const redoBtn = document.getElementById('redoBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const compareBtn = document.getElementById('compareBtn');
+        const strengthSlider = document.getElementById('strengthSlider');
+        const strengthVal = document.getElementById('strengthVal');
+        const brushSizeSlider = document.getElementById('brushSizeSlider');
+        const brushSizeVal = document.getElementById('brushSizeVal');
+        const resolutionInfo = document.getElementById('resolutionInfo');
+        const strokeCountInfo = document.getElementById('strokeCountInfo');
+        const dropOverlay = document.getElementById('dropOverlay');
+
+        /**
+         * オフスクリーンCanvas群（高速合成のためのバッファ）
+         * 1. originalCanvas : 元画像を保持
+         * 2. effectCanvasCache : 種類+強度ごとの全体エフェクト済みキャッシュ
+         * 3. tempLayerCanvas : ストローク単位のマスク切り抜き作業用
+         */
+        const originalCanvas = document.createElement('canvas');
+        const originalCtx = originalCanvas.getContext('2d');
+
+        const tempLayerCanvas = document.createElement('canvas');
+        const tempLayerCtx = tempLayerCanvas.getContext('2d');
+
+        // エフェクトキャッシュ (キー: `${effect}_${strength}`)
+        let effectCache = {};
+
+        /**
+         * 1. サンプル画像の自動生成（文字・ナンバープレート・顔アイコンなどぼかしを試しやすいモチーフ）
+         */
+        function loadGeneratedSampleImage() {
+            const w = 960;
+            const h = 640;
+            state.originalFileName = 'sample';
+            initCanvasDimensions(w, h);
+
+            const ctx = originalCtx;
+
+            // 背景の風景グラデーション
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+            skyGrad.addColorStop(0, '#1e3a8a');
+            skyGrad.addColorStop(0.55, '#3b82f6');
+            skyGrad.addColorStop(1, '#e0f2fe');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, w, h);
+
+            // 遠景の建物シルエット
+            ctx.fillStyle = '#334155';
+            const buildings = [
+                [40, 240, 110, 280], [160, 190, 95, 330], [270, 260, 120, 260],
+                [620, 210, 130, 310], [760, 170, 140, 350]
+            ];
+            buildings.forEach(([bx, by, bw, bh]) => {
+                ctx.fillRect(bx, by, bw, bh);
+                // 窓のドット
+                ctx.fillStyle = '#fef08a';
+                for (let wy = by + 20; wy < by + bh - 40; wy += 28) {
+                    for (let wx = bx + 15; wx < bx + bw - 20; wx += 24) {
+                        if ((wx + wy) % 3 !== 0) ctx.fillRect(wx, wy, 12, 16);
+                    }
+                }
+                ctx.fillStyle = '#334155';
+            });
+
+            // 道路
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(0, 460, w, 180);
+            ctx.strokeStyle = '#facc15';
+            ctx.lineWidth = 6;
+            ctx.setLineDash([36, 28]);
+            ctx.beginPath();
+            ctx.moveTo(0, 550);
+            ctx.lineTo(w, 550);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // 街路樹
+            function drawTree(tx, ty) {
+                ctx.fillStyle = '#78350f';
+                ctx.fillRect(tx - 8, ty, 16, 70);
+                ctx.fillStyle = '#15803d';
+                ctx.beginPath();
+                ctx.arc(tx, ty - 10, 42, 0, Math.PI * 2);
+                ctx.arc(tx - 25, ty + 10, 30, 0, Math.PI * 2);
+                ctx.arc(tx + 25, ty + 10, 30, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            drawTree(450, 395);
+            drawTree(560, 405);
+
+            // 人物イラストカード（顔をぼかす練習用）
+            ctx.save();
+            ctx.fillStyle = '#ffffff';
+            ctx.shadowColor = 'rgba(0,0,0,0.25)';
+            ctx.shadowBlur = 20;
+            ctx.beginPath();
+            ctx.roundRect(70, 70, 380, 230, 16);
+            ctx.fill();
+            ctx.restore();
+
+            // 身分証風のデザイン
+            ctx.fillStyle = '#4f46e5';
+            ctx.beginPath();
+            ctx.roundRect(70, 70, 380, 46, [16, 16, 0, 0]);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 16px "Noto Sans JP", sans-serif';
+            ctx.fillText('EMPLOYEE ID CARD / 社員証サンプル', 92, 99);
+
+            // 顔アイコン
+            ctx.fillStyle = '#fde68a';
+            ctx.beginPath();
+            ctx.arc(145, 195, 46, 0, Math.PI * 2);
+            ctx.fill();
+            // 目と口
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.arc(130, 185, 5, 0, Math.PI * 2);
+            ctx.arc(160, 185, 5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(145, 202, 16, 0.15 * Math.PI, 0.85 * Math.PI);
+            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = '#1e293b';
+            ctx.stroke();
+
+            // テキスト情報（文字ぼかし練習用）
+            ctx.fillStyle = '#0f172a';
+            ctx.font = 'bold 20px "Noto Sans JP", sans-serif';
+            ctx.fillText('山田 太郎 (Taro Yamada)', 210, 165);
+            ctx.fillStyle = '#475569';
+            ctx.font = '14px "Inter", sans-serif';
+            ctx.fillText('ID: 092-8471-3390', 210, 195);
+            ctx.fillText('TEL: 090-XXXX-1234', 210, 220);
+            ctx.fillText('東京都渋谷区サンプル1-2-3', 210, 245);
+
+            // 自動車とナンバープレート（矩形モザイク練習用）
+            ctx.save();
+            // 車体
+            ctx.fillStyle = '#dc2626';
+            ctx.beginPath();
+            ctx.roundRect(520, 360, 340, 155, 28);
+            ctx.fill();
+            // フロントガラス
+            ctx.fillStyle = '#93c5fd';
+            ctx.beginPath();
+            ctx.roundRect(555, 375, 270, 55, 12);
+            ctx.fill();
+            // ヘッドライト
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.roundRect(535, 445, 55, 28, 8);
+            ctx.roundRect(790, 445, 55, 28, 8);
+            ctx.fill();
+            // ナンバープレート
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.roundRect(625, 442, 130, 62, 6);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#15803d';
+            ctx.font = 'bold 13px "Noto Sans JP", sans-serif';
+            ctx.fillText('品川 300', 662, 462);
+            ctx.font = 'bold 26px "Inter", sans-serif';
+            ctx.fillText('あ 12-34', 636, 494);
+            ctx.restore();
+
+            // ガイドメッセージバッジ
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+            ctx.beginPath();
+            ctx.roundRect(260, 575, 440, 42, 21);
+            ctx.fill();
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = '500 14px "Noto Sans JP", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('👆 顔・文字・ナンバープレートをなぞってぼかしてみましょう', w / 2, 601);
+            ctx.textAlign = 'left';
+
+            resetHistoryAndRender();
+        }
+
+        /**
+         * 2. キャンバスサイズ初期化とレスポンシブフィット
+         */
+        function initCanvasDimensions(width, height) {
+            state.imgWidth = width;
+            state.imgHeight = height;
+
+            [mainCanvas, originalCanvas, tempLayerCanvas].forEach(c => {
+                c.width = width;
+                c.height = height;
+            });
+
+            effectCache = {}; // キャッシュクリア
+            fitCanvasToWorkspace();
+            resolutionInfo.textContent = `${width} × ${height} px`;
+        }
+
+        function fitCanvasToWorkspace() {
+            const pad = 28;
+            const availW = workspace.clientWidth - pad;
+            const availH = workspace.clientHeight - pad;
+
+            const scale = Math.min(availW / state.imgWidth, availH / state.imgHeight, 1);
+            const displayW = Math.max(100, Math.floor(state.imgWidth * scale));
+            const displayH = Math.max(100, Math.floor(state.imgHeight * scale));
+
+            mainCanvas.style.width = `${displayW}px`;
+            mainCanvas.style.height = `${displayH}px`;
+        }
+
+        window.addEventListener('resize', fitCanvasToWorkspace);
+
+        /**
+         * 3. ぼかし・モザイク全体レイヤーの生成＆キャッシュ
+         * 毎フレーム計算せず、強度と種類のペアごとにオフスクリーンCanvasをキャッシュします。
+         */
+        function getEffectLayer(effect, strength) {
+            const key = `${effect}_${strength}`;
+            if (effectCache[key]) {
+                return effectCache[key];
+            }
+
+            const offCanvas = document.createElement('canvas');
+            offCanvas.width = state.imgWidth;
+            offCanvas.height = state.imgHeight;
+            const offCtx = offCanvas.getContext('2d');
+
+            if (effect === 'blur') {
+                // 端が透けないよう少し拡大して描画し、標準filterまたは縮小拡大ブラーを適用
+                if ('filter' in offCtx) {
+                    offCtx.filter = `blur(${strength}px)`;
+                    // 画面端のフリンジ防止のため上下左右をわずかに広げて描画
+                    const margin = strength * 2;
+                    offCtx.drawImage(
+                        originalCanvas,
+                        -margin, -margin,
+                        state.imgWidth + margin * 2,
+                        state.imgHeight + margin * 2
+                    );
+                    offCtx.filter = 'none';
+                } else {
+                    // Safari等のフォールバック用マルチパスダウンサンプリングブラー
+                    const factor = Math.max(2, Math.floor(strength * 0.8));
+                    const sw = Math.max(1, Math.floor(state.imgWidth / factor));
+                    const sh = Math.max(1, Math.floor(state.imgHeight / factor));
+                    offCtx.imageSmoothingEnabled = true;
+                    offCtx.drawImage(originalCanvas, 0, 0, sw, sh);
+                    offCtx.drawImage(offCanvas, 0, 0, sw, sh, 0, 0, state.imgWidth, state.imgHeight);
+                }
+            } else if (effect === 'mosaic') {
+                // ピクセル間引きによる高速モザイク生成
+                const blockSize = Math.max(4, Math.floor(strength * 0.9));
+                const sw = Math.max(1, Math.ceil(state.imgWidth / blockSize));
+                const sh = Math.max(1, Math.ceil(state.imgHeight / blockSize));
+
+                // 一時縮小用キャンバス
+                const tinyCanvas = document.createElement('canvas');
+                tinyCanvas.width = sw;
+                tinyCanvas.height = sh;
+                const tinyCtx = tinyCanvas.getContext('2d');
+                tinyCtx.imageSmoothingEnabled = true;
+                tinyCtx.drawImage(originalCanvas, 0, 0, sw, sh);
+
+                // 補間を切って拡大描画することでクッキリしたモザイクにする
+                offCtx.imageSmoothingEnabled = false;
+                offCtx.drawImage(tinyCanvas, 0, 0, sw, sh, 0, 0, state.imgWidth, state.imgHeight);
+            }
+
+            effectCache[key] = offCanvas;
+            return offCanvas;
+        }
+
+        /**
+         * 4. メインレンダリングパイプライン
+         * 元画像を描画し、履歴のストロークと現在描画中のストロークを順番に合成します。
+         */
+        function render() {
+            // 1. まず元画像をクリア＆描画
+            mainCtx.clearRect(0, 0, state.imgWidth, state.imgHeight);
+            mainCtx.drawImage(originalCanvas, 0, 0);
+
+            // 元画像比較モード中はここで終了
+            if (state.isComparing) return;
+
+            // 2. 適用すべきすべてのアクションリスト
+            const actionsToRender = [...state.history];
+            if (state.currentAction) {
+                actionsToRender.push(state.currentAction);
+            }
+
+            if (actionsToRender.length === 0) return;
+
+            // 3. 加工レイヤーを合成していく作業用バッファ
+            // 消しゴムツールが「元画像に戻す」動作になるよう、加工差分レイヤーで管理
+            tempLayerCtx.clearRect(0, 0, state.imgWidth, state.imgHeight);
+
+            for (const action of actionsToRender) {
+                if (action.tool === 'eraser') {
+                    // 消しゴム：これまでに塗った加工レイヤーを透明に削り取る
+                    tempLayerCtx.save();
+                    tempLayerCtx.globalCompositeOperation = 'destination-out';
+                    drawActionMaskPath(tempLayerCtx, action);
+                    tempLayerCtx.restore();
+                } else {
+                    // ブラシ・矩形・円形：そのアクション用のエフェクト画像をマスク形状で切り抜いて重ねる
+                    const effectSource = getEffectLayer(action.effect, action.strength);
+                    drawMaskedEffect(tempLayerCtx, effectSource, action);
+                }
+            }
+
+            // 4. 完成した加工レイヤーをメインキャンバスの元画像の上に重ねる
+            mainCtx.drawImage(tempLayerCanvas, 0, 0);
+
+            // 5. 矩形・円形ドラッグ中はガイド枠線を表示
+            if (state.currentAction && (state.currentAction.tool === 'rect' || state.currentAction.tool === 'circle')) {
+                drawSelectionGuide(mainCtx, state.currentAction);
+            }
+        }
+
+        // 単一アクション分のマスクでエフェクト画像を切り抜いてターゲットCtxへ描画
+        const singleActionCanvas = document.createElement('canvas');
+        const singleActionCtx = singleActionCanvas.getContext('2d');
+
+        function drawMaskedEffect(targetCtx, effectSource, action) {
+            if (singleActionCanvas.width !== state.imgWidth || singleActionCanvas.height !== state.imgHeight) {
+                singleActionCanvas.width = state.imgWidth;
+                singleActionCanvas.height = state.imgHeight;
+            }
+
+            singleActionCtx.clearRect(0, 0, state.imgWidth, state.imgHeight);
+            singleActionCtx.save();
+
+            // 1. マスク形状を描画
+            drawActionMaskPath(singleActionCtx, action);
+
+            // 2. マスクと重なる部分にだけエフェクト画像を描画
+            singleActionCtx.globalCompositeOperation = 'source-in';
+            singleActionCtx.drawImage(effectSource, 0, 0);
+            singleActionCtx.restore();
+
+            // 3. 累積レイヤーへ合成
+            targetCtx.drawImage(singleActionCanvas, 0, 0);
+        }
+
+        // アクションの種類に応じた図形・ストロークパスを描画
+        function drawActionMaskPath(ctx, action) {
+            ctx.fillStyle = '#000000';
+            ctx.strokeStyle = '#000000';
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            if (action.tool === 'brush' || action.tool === 'eraser') {
+                const pts = action.points;
+                if (!pts || pts.length === 0) return;
+
+                ctx.lineWidth = action.brushSize;
+                ctx.beginPath();
+                ctx.moveTo(pts[0].x, pts[0].y);
+
+                if (pts.length === 1) {
+                    // 1点クリック時も円が描かれるようにする
+                    ctx.arc(pts[0].x, pts[0].y, action.brushSize / 2, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    for (let i = 1; i < pts.length; i++) {
+                        const midX = (pts[i - 1].x + pts[i].x) / 2;
+                        const midY = (pts[i - 1].y + pts[i].y) / 2;
+                        ctx.quadraticCurveTo(pts[i - 1].x, pts[i - 1].y, midX, midY);
+                    }
+                    ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+                    ctx.stroke();
+                }
+            } else if (action.tool === 'rect') {
+                const x = Math.min(action.startX, action.endX);
+                const y = Math.min(action.startY, action.endY);
+                const w = Math.abs(action.endX - action.startX);
+                const h = Math.abs(action.endY - action.startY);
+                ctx.beginPath();
+                ctx.roundRect(x, y, w, h, 4);
+                ctx.fill();
+            } else if (action.tool === 'circle') {
+                const cx = (action.startX + action.endX) / 2;
+                const cy = (action.startY + action.endY) / 2;
+                const rx = Math.abs(action.endX - action.startX) / 2;
+                const ry = Math.abs(action.endY - action.startY) / 2;
+                ctx.beginPath();
+                ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        // 矩形・円形選択中の破線ガイド表示
+        function drawSelectionGuide(ctx, action) {
+            ctx.save();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 4]);
+
+            if (action.tool === 'rect') {
+                const x = Math.min(action.startX, action.endX);
+                const y = Math.min(action.startY, action.endY);
+                const w = Math.abs(action.endX - action.startX);
+                const h = Math.abs(action.endY - action.startY);
+                ctx.strokeRect(x, y, w, h);
+            } else if (action.tool === 'circle') {
+                const cx = (action.startX + action.endX) / 2;
+                const cy = (action.startY + action.endY) / 2;
+                const rx = Math.abs(action.endX - action.startX) / 2;
+                const ry = Math.abs(action.endY - action.startY) / 2;
+                ctx.beginPath();
+                ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        /**
+         * 5. Pointer Events による描画操作（マウス・タッチ統合）
+         */
+        function getCanvasCoordinates(e) {
+            const rect = mainCanvas.getBoundingClientRect();
+            const scaleX = state.imgWidth / rect.width;
+            const scaleY = state.imgHeight / rect.height;
+            return {
+                x: (e.clientX - rect.left) * scaleX,
+                y: (e.clientY - rect.top) * scaleY
+            };
+        }
+
+        mainCanvas.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 && e.pointerType === 'mouse') return;
+            mainCanvas.setPointerCapture(e.pointerId);
+
+            const pos = getCanvasCoordinates(e);
+            state.isDrawing = true;
+
+            if (state.tool === 'brush' || state.tool === 'eraser') {
+                state.currentAction = {
+                    tool: state.tool,
+                    effect: state.effect,
+                    strength: state.strength,
+                    brushSize: state.brushSize,
+                    points: [pos]
+                };
+            } else {
+                state.currentAction = {
+                    tool: state.tool,
+                    effect: state.effect,
+                    strength: state.strength,
+                    startX: pos.x,
+                    startY: pos.y,
+                    endX: pos.x,
+                    endY: pos.y
+                };
+            }
+
+            render();
+        });
+
+        mainCanvas.addEventListener('pointermove', (e) => {
+            // PCマウス用のブラシサイズカーソル追従
+            if (e.pointerType === 'mouse') {
+                updateBrushCursor(e);
+            }
+
+            if (!state.isDrawing || !state.currentAction) return;
+
+            const pos = getCanvasCoordinates(e);
+            if (state.currentAction.tool === 'brush' || state.currentAction.tool === 'eraser') {
+                state.currentAction.points.push(pos);
+            } else {
+                state.currentAction.endX = pos.x;
+                state.currentAction.endY = pos.y;
+            }
+
+            render();
+        });
+
+        function finishDrawing(e) {
+            if (!state.isDrawing || !state.currentAction) return;
+            state.isDrawing = false;
+
+            // 極小の誤タップ矩形でなければ履歴に追加
+            let isValid = true;
+            if (state.currentAction.tool === 'rect' || state.currentAction.tool === 'circle') {
+                const dx = Math.abs(state.currentAction.endX - state.currentAction.startX);
+                const dy = Math.abs(state.currentAction.endY - state.currentAction.startY);
+                if (dx < 3 && dy < 3) isValid = false;
+            }
+
+            if (isValid) {
+                state.history.push(state.currentAction);
+                state.redoStack = [];
+                updateHistoryButtons();
+            }
+
+            state.currentAction = null;
+            render();
+        }
+
+        mainCanvas.addEventListener('pointerup', finishDrawing);
+        mainCanvas.addEventListener('pointercancel', finishDrawing);
+
+        // ブラシカーソルの表示更新
+        function updateBrushCursor(e) {
+            if (state.tool !== 'brush' && state.tool !== 'eraser') {
+                brushCursor.classList.add('hidden');
+                return;
+            }
+            const rect = mainCanvas.getBoundingClientRect();
+            const displayScale = rect.width / state.imgWidth;
+            const visualDiameter = Math.max(6, state.brushSize * displayScale);
+
+            brushCursor.style.width = `${visualDiameter}px`;
+            brushCursor.style.height = `${visualDiameter}px`;
+            brushCursor.style.left = `${e.clientX}px`;
+            brushCursor.style.top = `${e.clientY}px`;
+            brushCursor.classList.remove('hidden');
+        }
+
+        mainCanvas.addEventListener('pointerleave', () => {
+            brushCursor.classList.add('hidden');
+        });
+
+        /**
+         * 6. ツールバー・履歴・画像入出力イベント
+         */
+        // ツール切り替え
+        document.querySelectorAll('.tool-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.tool = btn.dataset.tool;
+                document.querySelectorAll('.tool-btn').forEach(b => {
+                    b.classList.remove('bg-indigo-600', 'text-white');
+                    b.classList.add('text-zinc-400');
+                });
+                btn.classList.add('bg-indigo-600', 'text-white');
+                btn.classList.remove('text-zinc-400');
+
+                // 矩形・円形選択時はブラシサイズスライダーを半透明化
+                const isBrushLike = state.tool === 'brush' || state.tool === 'eraser';
+                document.getElementById('brushSizeControl').style.opacity = isBrushLike ? '1' : '0.4';
+                document.getElementById('effectSection').style.opacity = state.tool === 'eraser' ? '0.4' : '1';
+            });
+        });
+
+        // ぼかし種類切り替え
+        document.querySelectorAll('.effect-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.effect = btn.dataset.effect;
+                document.querySelectorAll('.effect-btn').forEach(b => {
+                    b.className = 'effect-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200 transition';
+                });
+                btn.className = 'effect-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium border border-indigo-500 bg-indigo-500/15 text-indigo-300 transition';
+            });
+        });
+
+        // スライダー更新
+        strengthSlider.addEventListener('input', (e) => {
+            state.strength = parseInt(e.target.value, 10);
+            strengthVal.textContent = `${state.strength}px`;
+        });
+
+        brushSizeSlider.addEventListener('input', (e) => {
+            state.brushSize = parseInt(e.target.value, 10);
+            brushSizeVal.textContent = `${state.brushSize}px`;
+        });
+
+        // Undo / Redo / Clear
+        function updateHistoryButtons() {
+            undoBtn.disabled = state.history.length === 0;
+            redoBtn.disabled = state.redoStack.length === 0;
+            clearBtn.disabled = state.history.length === 0;
+            strokeCountInfo.textContent = `履歴: ${state.history.length}`;
+        }
+
+        function resetHistoryAndRender() {
+            state.history = [];
+            state.redoStack = [];
+            state.currentAction = null;
+            updateHistoryButtons();
+            render();
+        }
+
+        undoBtn.addEventListener('click', () => {
+            if (state.history.length === 0) return;
+            state.redoStack.push(state.history.pop());
+            updateHistoryButtons();
+            render();
+        });
+
+        redoBtn.addEventListener('click', () => {
+            if (state.redoStack.length === 0) return;
+            state.history.push(state.redoStack.pop());
+            updateHistoryButtons();
+            render();
+        });
+
+        clearBtn.addEventListener('click', () => {
+            if (state.history.length === 0) return;
+            resetHistoryAndRender();
+            showToast('すべてのぼかしをリセットしました');
+        });
+
+        // キーボードショートカット (Ctrl+Z / Ctrl+Y)
+        window.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+                e.preventDefault();
+                if (e.shiftKey) {
+                    redoBtn.click();
+                } else {
+                    undoBtn.click();
+                }
+            } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+                e.preventDefault();
+                redoBtn.click();
+            }
+        });
+
+        // 元画像との比較（長押し中のみオリジナルを表示）
+        const startCompare = () => { state.isComparing = true; render(); };
+        const endCompare = () => { state.isComparing = false; render(); };
+        compareBtn.addEventListener('pointerdown', startCompare);
+        compareBtn.addEventListener('pointerup', endCompare);
+        compareBtn.addEventListener('pointerleave', endCompare);
+
+        // 画像ファイルの読み込み処理
+        function handleImageFile(file) {
+            if (!file || !file.type.startsWith('image/')) {
+                showToast('画像ファイルを選択してください');
+                return;
+            }
+
+            // 拡張子を除いた元のファイル名を保持
+            const lastDotIndex = file.name.lastIndexOf('.');
+            state.originalFileName = lastDotIndex > 0 ? file.name.substring(0, lastDotIndex) : file.name;
+
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const img = new Image();
+                img.onload = () => {
+                    // 高解像度すぎる場合はブラウザのメモリ保護のため長辺2000px以内に最適化
+                    const MAX_SIDE = 2000;
+                    let w = img.naturalWidth;
+                    let h = img.naturalHeight;
+                    if (w > MAX_SIDE || h > MAX_SIDE) {
+                        const ratio = Math.min(MAX_SIDE / w, MAX_SIDE / h);
+                        w = Math.round(w * ratio);
+                        h = Math.round(h * ratio);
+                    }
+
+                    initCanvasDimensions(w, h);
+                    originalCtx.drawImage(img, 0, 0, w, h);
+                    resetHistoryAndRender();
+                    showToast('画像を読み込みました');
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                handleImageFile(e.target.files[0]);
+                e.target.value = '';
+            }
+        });
+
+        sampleBtn.addEventListener('click', () => {
+            loadGeneratedSampleImage();
+            showToast('サンプル画像を読み込みました');
+        });
+
+        // ドラッグ＆ドロップ対応
+        window.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropOverlay.classList.remove('opacity-0');
+        });
+        window.addEventListener('dragleave', (e) => {
+            if (e.relatedTarget === null) {
+                dropOverlay.classList.add('opacity-0');
+            }
+        });
+        window.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropOverlay.classList.add('opacity-0');
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                handleImageFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        // 画像の保存（ダウンロード）
+        downloadBtn.addEventListener('click', () => {
+            state.isComparing = false;
+            render();
+
+            const dataUrl = mainCanvas.toDataURL('image/png');
+            const link = document.createElement('a');
+            const baseName = state.originalFileName || 'image';
+            link.download = `${baseName}_BL.png`;
+            link.href = dataUrl;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            showToast(`「${baseName}_BL.png」を保存しました`);
+        });
+
+        // トースト通知表示
+        let toastTimer = null;
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMsg').textContent = message;
+            toast.classList.remove('opacity-0', 'translate-y-2');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+            }, 2400);
+        }
+
+        // 起動時タイトル画面を4秒間表示してフェードアウト
+        const splashScreen = document.getElementById('splashScreen');
+        if (splashScreen) {
+            setTimeout(() => {
+                splashScreen.classList.add('splash-fade-out');
+                setTimeout(() => {
+                    splashScreen.remove();
+                }, 650);
+            }, 4000);
+        }
+
+        // 初回起動時にサンプル画像を描画
+        window.onload = () => {
+            loadGeneratedSampleImage();
+        };
+    </script>
+</body>
+
+</html>
